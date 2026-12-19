@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const connectToDb = require('./db/db');
+const taskRoutes = require('./routes/tasks');
 require('dotenv').config();
 
 const app = express();
@@ -19,6 +20,9 @@ startDb();
 app.get('/', (req, res) => {
     res.send('Welcome to the API');
 });
+
+// Task API routes
+app.use('/api/tasks', taskRoutes);
 
 // Handle undefined routes
 app.use('*', (req, res) => {
