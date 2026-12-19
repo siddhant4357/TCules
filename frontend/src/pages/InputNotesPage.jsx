@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTasks } from '../context/TaskContext';
 import { extractTasks } from '../utils/extractTasks';
+import { STATUS_CONFIG } from '../utils/statusConfig';
 
 const SAMPLE_NOTES = `Weekly Product Sync - Dec 19
 Attendees: Sarah, Marcus, Elena, Priya
@@ -20,6 +21,14 @@ const InputNotesPage = () => {
   const [extractedTasks, setExtractedTasks] = useState([]);
   const [hasProcessed, setHasProcessed] = useState(false);
   const [showRawJson, setShowRawJson] = useState(false);
+
+  const lineCount = notesText.trim()
+    ? notesText.trim().split(/\r?\n/).filter(Boolean).length
+    : 0;
+
+  const missingCount = extractedTasks.filter(
+    (t) => !t.owner || !t.deadline
+  ).length;
 
   const handleProcessNotes = (e) => {
     e.preventDefault();
@@ -40,174 +49,209 @@ const InputNotesPage = () => {
     setNotesText('');
     setExtractedTasks([]);
     setHasProcessed(false);
+    setShowRawJson(false);
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              Input Meeting Notes
-            </h1>
-            <p className="text-sm text-gray-600 mt-1">
-              Paste raw meeting notes below to automatically extract action
-              items, owners, and deadlines.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
-            >
-              Load Sample Notes
-            </button>
-            {notesText && (
+    <div className="space-y-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 pb-3 border-b border-[#E2E2DC]">
+        <div>
+          <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[#18181B]">
+            Input Meeting Notes
+          </h1>
+          <p className="text-[13px] text-[#52524E] mt-0.5">
+            Paste raw notes to extract action items, owners, and deadlines. Unresolved fields stay null.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-[11px] text-[#7A7A74] tabular-nums">
+          <span>PARSER: DETERMINISTIC</span>
+        </div>
+      </div>
+
+      {/* Split-Pane Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#E2E2DC] rounded-[6px] bg-[#FFFFFF] overflow-hidden">
+        {/* Left Pane: Input Editor */}
+        <form
+          onSubmit={handleProcessNotes}
+          className="lg:col-span-6 flex flex-col border-b lg:border-b-0 lg:border-r border-[#E2E2DC]"
+        >
+          <div className="h-9 px-3.5 bg-[#FAFAF8] border-b border-[#E2E2DC] flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-[#52524E]">
+              Raw Transcript / Notes
+            </span>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={handleClear}
-                className="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                onClick={handleLoadSample}
+                className="px-2 py-0.5 text-[11px] font-medium text-[#52524E] hover:text-[#18181B] hover:bg-[#EFEFEA] rounded-[3px] transition-colors duration-100 cursor-pointer"
               >
-                Clear
+                Load sample
               </button>
-            )}
-          </div>
-        </div>
-
-        <form onSubmit={handleProcessNotes} className="space-y-4">
-          <div>
-            <label htmlFor="meeting-notes" className="sr-only">
-              Meeting Notes
-            </label>
-            <textarea
-              id="meeting-notes"
-              rows={10}
-              value={notesText}
-              onChange={(e) => setNotesText(e.target.value)}
-              placeholder={`Paste your meeting notes here...\n\nExample:\n- Sarah will send the Q4 report by Friday\n- @Marcus review the PR by Dec 22\n- Finalize launch checklist (assigned to Elena, due next week)`}
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none resize-y font-sans leading-relaxed"
-            />
+              {notesText && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="px-2 py-0.5 text-[11px] font-medium text-[#7A7A74] hover:text-[#9E2A2B] hover:bg-[#FBEAEA] rounded-[3px] transition-colors duration-100 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-gray-500">
-              {notesText.trim()
-                ? `${notesText.trim().split(/\r?\n/).filter(Boolean).length} non-empty lines`
-                : 'No notes entered yet'}
+          <label htmlFor="meeting-notes" className="sr-only">
+            Meeting Notes
+          </label>
+          <textarea
+            id="meeting-notes"
+            value={notesText}
+            onChange={(e) => setNotesText(e.target.value)}
+            placeholder={`Paste meeting notes here (one action per line)...\n\n- Sarah will send the Q4 report by Friday\n- @Marcus review the API spec by Dec 22\n- Finalize launch checklist (assigned to Elena, due next week)`}
+            className="flex-1 min-h-[320px] lg:min-h-[460px] w-full px-4 py-3.5 font-mono text-[12.5px] leading-[1.65] text-[#18181B] placeholder-[#9A9A93] bg-[#FFFFFF] focus:outline-none focus:bg-[#FCFDFC] resize-y"
+          />
+
+          <div className="h-11 px-3.5 bg-[#FAFAF8] border-t border-[#E2E2DC] flex items-center justify-between gap-3">
+            <span className="font-mono text-[11px] text-[#7A7A74] tabular-nums">
+              {lineCount} {lineCount === 1 ? 'LINE' : 'LINES'}
             </span>
             <button
               type="submit"
               disabled={!notesText.trim()}
-              className="px-5 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+              className="h-7 px-3.5 bg-[#0F5C4D] hover:bg-[#0B463B] disabled:bg-[#E2E2DC] disabled:text-[#9A9A93] text-[#FFFFFF] text-[12px] font-semibold rounded-[4px] transition-colors duration-100 cursor-pointer disabled:cursor-not-allowed"
             >
               Process Notes
             </button>
           </div>
         </form>
-      </div>
 
-      {hasProcessed && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                Extracted Tasks ({extractedTasks.length})
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Missing owners or deadlines are left blank rather than guessed.
-              </p>
+        {/* Right Pane: Extracted Output */}
+        <section className="lg:col-span-6 flex flex-col bg-[#FAFAF8]">
+          <div className="h-9 px-3.5 bg-[#FAFAF8] border-b border-[#E2E2DC] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-[#52524E]">
+                Extracted Output
+              </span>
+              {hasProcessed && (
+                <span className="font-mono text-[11px] px-1.5 py-0 rounded-[3px] bg-[#EFEFEA] text-[#18181B] border border-[#E2E2DC] tabular-nums leading-[18px]">
+                  {extractedTasks.length}
+                </span>
+              )}
+              {hasProcessed && missingCount > 0 && (
+                <span className="font-mono text-[11px] px-1.5 py-0 rounded-[3px] bg-[#FDF4E7] text-[#8A4B08] border border-[#E8C99B] tabular-nums leading-[18px]">
+                  {missingCount} MISSING
+                </span>
+              )}
             </div>
-            {extractedTasks.length > 0 && (
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+
+            {hasProcessed && extractedTasks.length > 0 && (
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setShowRawJson((prev) => !prev)}
-                  className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                  className={`px-2 py-0.5 font-mono text-[11px] font-medium rounded-[3px] border transition-colors duration-100 cursor-pointer ${
+                    showRawJson
+                      ? 'bg-[#18181B] text-[#FFFFFF] border-[#18181B]'
+                      : 'bg-[#FFFFFF] text-[#52524E] border-[#E2E2DC] hover:border-[#CBCBC3] hover:text-[#18181B]'
+                  }`}
                 >
-                  {showRawJson ? 'Hide Raw JSON' : 'View Raw JSON'}
+                  JSON
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('/manage')}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[#0F5C4D] hover:bg-[#EAF3F0] rounded-[3px] transition-colors duration-100 cursor-pointer"
                 >
-                  Manage Tasks →
+                  Open Management →
                 </button>
               </div>
             )}
           </div>
 
-          {extractedTasks.length === 0 ? (
-            <div className="text-center py-8 border border-dashed border-gray-200 rounded-lg">
-              <p className="text-sm text-gray-600">
-                No actionable tasks were detected in those notes.
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                Try using bullet points or phrases like &quot;Sarah will...&quot;,
-                &quot;assigned to...&quot;, or &quot;@name&quot;.
-              </p>
-            </div>
-          ) : showRawJson ? (
-            <pre className="bg-gray-900 text-gray-100 text-xs p-4 rounded-lg overflow-x-auto leading-relaxed">
-              {JSON.stringify(extractedTasks, null, 2)}
-            </pre>
-          ) : (
-            <div className="space-y-3">
-              {extractedTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="border border-gray-200 rounded-lg p-4 hover:border-gray-300 transition-colors bg-gray-50/50"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-gray-900">
-                      {task.title}
-                    </h3>
-                    <span className="inline-flex items-center self-start px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-700">
-                      {task.status}
-                    </span>
-                  </div>
+          <div className="flex-1 min-h-[320px] lg:min-h-[460px] overflow-auto">
+            {!hasProcessed ? (
+              <div className="h-full min-h-[280px] flex flex-col items-center justify-center px-6 text-center">
+                <p className="text-[13px] font-medium text-[#52524E]">
+                  No notes processed yet
+                </p>
+                <p className="text-[12px] text-[#7A7A74] mt-1 max-w-xs leading-relaxed">
+                  Paste meeting notes on the left and click Process Notes to populate the task list.
+                </p>
+              </div>
+            ) : extractedTasks.length === 0 ? (
+              <div className="h-full min-h-[280px] flex flex-col items-center justify-center px-6 text-center">
+                <p className="text-[13px] font-medium text-[#52524E]">
+                  No actionable items detected
+                </p>
+                <p className="text-[12px] text-[#7A7A74] mt-1 max-w-xs leading-relaxed">
+                  Use bullet points or action cues like &ldquo;Name will…&rdquo;, &ldquo;assigned to&rdquo;, or &ldquo;@name&rdquo;.
+                </p>
+              </div>
+            ) : showRawJson ? (
+              <pre className="p-4 bg-[#18181B] text-[#E4E4E0] font-mono text-[11.5px] leading-[1.6] h-full overflow-auto">
+                {JSON.stringify(extractedTasks, null, 2)}
+              </pre>
+            ) : (
+              <div className="divide-y divide-[#E2E2DC]">
+                {extractedTasks.map((task) => {
+                  const statusCfg = STATUS_CONFIG[task.status];
+                  return (
+                    <div
+                      key={task.id}
+                      className="px-4 py-3 bg-[#FFFFFF] hover:bg-[#FCFDFC] transition-colors duration-100"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-[13px] font-semibold text-[#18181B] leading-[1.4]">
+                          {task.title}
+                        </p>
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-[3px] border font-mono text-[10px] font-medium ${statusCfg.bgClass} ${statusCfg.textClass} ${statusCfg.borderClass}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${statusCfg.dotClass}`}
+                          />
+                          {statusCfg.shortLabel}
+                        </span>
+                      </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-gray-500 font-medium">Owner:</span>
-                      {task.owner ? (
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                          {task.owner}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                          Unassigned (null)
-                        </span>
-                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11.5px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[#7A7A74]">OWNER</span>
+                          {task.owner ? (
+                            <span className="text-[#18181B] font-medium">
+                              {task.owner}
+                            </span>
+                          ) : (
+                            <span className="px-1 py-0 rounded-[2px] bg-[#FDF4E7] text-[#8A4B08] border border-[#E8C99B] text-[10.5px]">
+                              null
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[#7A7A74]">DUE</span>
+                          {task.deadline ? (
+                            <span className="text-[#18181B] font-medium tabular-nums">
+                              {task.deadline}
+                            </span>
+                          ) : (
+                            <span className="px-1 py-0 rounded-[2px] bg-[#FDF4E7] text-[#8A4B08] border border-[#E8C99B] text-[10.5px]">
+                              null
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="mt-1.5 font-mono text-[11px] text-[#7A7A74] truncate">
+                        src: {task.sourceText}
+                      </p>
                     </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-gray-500 font-medium">
-                        Deadline:
-                      </span>
-                      {task.deadline ? (
-                        <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-medium border border-purple-200">
-                          {task.deadline}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                          No deadline (null)
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="mt-2.5 text-xs text-gray-500 border-t border-gray-200/80 pt-2">
-                    <span className="font-medium text-gray-600">Source:</span>{' '}
-                    {task.sourceText}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 };

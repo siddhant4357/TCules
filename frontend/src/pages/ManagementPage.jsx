@@ -1,26 +1,22 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTasks } from '../context/TaskContext';
 import { createTask, TASK_STATUSES } from '../utils/extractTasks';
+import { STATUS_CONFIG, STATUS_ORDER } from '../utils/statusConfig';
 
-const STATUS_STYLES = {
-  [TASK_STATUSES.TODO]: 'bg-gray-100 text-gray-800 border-gray-300',
-  [TASK_STATUSES.IN_PROGRESS]: 'bg-blue-50 text-blue-800 border-blue-300',
-  [TASK_STATUSES.COMPLETED]: 'bg-green-50 text-green-800 border-green-300',
-};
-
-const STATUS_LABELS = {
-  [TASK_STATUSES.TODO]: 'To Do',
-  [TASK_STATUSES.IN_PROGRESS]: 'In Progress',
-  [TASK_STATUSES.COMPLETED]: 'Completed',
-};
+const FILTER_OPTIONS = [
+  { key: 'all', label: 'All' },
+  { key: TASK_STATUSES.TODO, label: 'To Do' },
+  { key: TASK_STATUSES.IN_PROGRESS, label: 'In Progress' },
+  { key: TASK_STATUSES.COMPLETED, label: 'Completed' },
+  { key: 'incomplete', label: 'Missing info' },
+];
 
 const ManagementPage = () => {
-  const {
-    tasks,
-    updateTask: onUpdateTask,
-    deleteTask: onDeleteTask,
-    addTask: onAddTask,
-  } = useTasks();
+  const { tasks, updateTask, deleteTask, addTask } = useTasks();
+  const navigate = useNavigate();
+
+  const [filter, setFilter] = useState('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTask, setNewTask] = useState({
     title: '',
@@ -32,18 +28,22 @@ const ManagementPage = () => {
   const [addError, setAddError] = useState('');
   const [titleErrors, setTitleErrors] = useState({});
 
-  const missingInfoCount = tasks.filter(
-    (t) => !t.owner || !t.deadline
-  ).length;
+  const missingInfoCount = tasks.filter((t) => !t.owner || !t.deadline).length;
+
+  const filteredTasks = tasks.filter((task) => {
+    if (filter === 'all') return true;
+    if (filter === 'incomplete') return !task.owner || !task.deadline;
+    return task.status === filter;
+  });
 
   const handleAddSubmit = (e) => {
     e.preventDefault();
     if (!newTask.title.trim()) {
-      setAddError('Task title is required.');
+      setAddError('Title is required.');
       return;
     }
 
-    onAddTask(
+    addTask(
       createTask({
         title: newTask.title,
         description: newTask.description,
@@ -68,10 +68,7 @@ const ManagementPage = () => {
   const handleFieldChange = (taskId, field, value) => {
     if (field === 'title') {
       if (!value.trim()) {
-        setTitleErrors((prev) => ({
-          ...prev,
-          [taskId]: 'Title cannot be empty',
-        }));
+        setTitleErrors((prev) => ({ ...prev, [taskId]: 'Required' }));
       } else {
         setTitleErrors((prev) => {
           const next = { ...prev };
@@ -79,46 +76,29 @@ const ManagementPage = () => {
           return next;
         });
       }
-      onUpdateTask(taskId, { title: value });
+      updateTask(taskId, { title: value });
       return;
     }
 
     if (field === 'owner' || field === 'deadline') {
-      onUpdateTask(taskId, { [field]: value.trim() ? value : null });
+      updateTask(taskId, { [field]: value.trim() ? value : null });
       return;
     }
 
-    onUpdateTask(taskId, { [field]: value });
-  };
-
-  const handleTitleBlur = (task) => {
-    if (!task.title.trim()) {
-      // Keep error visible; don't silently discard
-      setTitleErrors((prev) => ({
-        ...prev,
-        [task.id]: 'Title cannot be empty',
-      }));
-    }
+    updateTask(taskId, { [field]: value });
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header & Summary Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-3 border-b border-[#E2E2DC]">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Manage Tasks</h1>
-          <div className="flex flex-wrap items-center gap-3 mt-1.5 text-sm text-gray-600">
-            <span>
-              Total: <strong className="text-gray-900">{tasks.length}</strong>
-            </span>
-            {missingInfoCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                {missingInfoCount} {missingInfoCount === 1 ? 'task' : 'tasks'}{' '}
-                missing owner or deadline
-              </span>
-            )}
-          </div>
+          <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[#18181B]">
+            Management
+          </h1>
+          <p className="text-[13px] text-[#52524E] mt-0.5">
+            Inline-edit any field. Changes save automatically to local storage.
+          </p>
         </div>
 
         <button
@@ -127,72 +107,57 @@ const ManagementPage = () => {
             setShowAddForm((prev) => !prev);
             setAddError('');
           }}
-          className="self-start sm:self-auto px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors cursor-pointer shadow-xs"
+          className={`h-8 px-3 text-[12px] font-semibold rounded-[4px] transition-colors duration-100 cursor-pointer self-start sm:self-auto ${
+            showAddForm
+              ? 'bg-[#EFEFEA] text-[#18181B] border border-[#CBCBC3]'
+              : 'bg-[#0F5C4D] hover:bg-[#0B463B] text-[#FFFFFF]'
+          }`}
         >
-          {showAddForm ? 'Cancel' : '+ Add Task'}
+          {showAddForm ? 'Cancel' : '+ New Task'}
         </button>
       </div>
 
-      {/* Manual Add Task Form */}
+      {/* Inline Add Task Panel */}
       {showAddForm && (
         <form
           onSubmit={handleAddSubmit}
-          className="bg-white rounded-xl shadow-sm border border-blue-200 p-6 space-y-4"
+          className="bg-[#FFFFFF] border border-[#0F5C4D] rounded-[6px] p-4 space-y-3"
         >
-          <h2 className="text-base font-semibold text-gray-900">
-            Add New Task
-          </h2>
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-[#0F5C4D]">
+              New Action Item
+            </span>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-6">
               <label
                 htmlFor="new-task-title"
-                className="block text-xs font-medium text-gray-700 mb-1"
+                className="block font-mono text-[10.5px] uppercase tracking-[0.04em] text-[#7A7A74] mb-1"
               >
-                Title <span className="text-red-500">*</span>
+                Title *
               </label>
               <input
                 id="new-task-title"
                 type="text"
+                autoFocus
                 value={newTask.title}
                 onChange={(e) => {
                   setNewTask((prev) => ({ ...prev, title: e.target.value }));
                   if (addError) setAddError('');
                 }}
-                placeholder="e.g., Send Q4 budget proposal"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                placeholder="Action item title"
+                className="w-full h-8 px-2.5 text-[13px] text-[#18181B] bg-[#FAFAF8] border border-[#CBCBC3] rounded-[4px] focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF]"
               />
               {addError && (
-                <p className="text-xs text-red-600 mt-1">{addError}</p>
+                <p className="text-[11px] text-[#9E2A2B] mt-1">{addError}</p>
               )}
             </div>
 
             <div className="sm:col-span-2">
               <label
-                htmlFor="new-task-description"
-                className="block text-xs font-medium text-gray-700 mb-1"
-              >
-                Description
-              </label>
-              <textarea
-                id="new-task-description"
-                rows={2}
-                value={newTask.description}
-                onChange={(e) =>
-                  setNewTask((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="Optional context or notes..."
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none resize-y"
-              />
-            </div>
-
-            <div>
-              <label
                 htmlFor="new-task-owner"
-                className="block text-xs font-medium text-gray-700 mb-1"
+                className="block font-mono text-[10.5px] uppercase tracking-[0.04em] text-[#7A7A74] mb-1"
               >
                 Owner
               </label>
@@ -203,15 +168,15 @@ const ManagementPage = () => {
                 onChange={(e) =>
                   setNewTask((prev) => ({ ...prev, owner: e.target.value }))
                 }
-                placeholder="e.g., Sarah"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                placeholder="Unassigned"
+                className="w-full h-8 px-2.5 text-[13px] text-[#18181B] bg-[#FAFAF8] border border-[#CBCBC3] rounded-[4px] focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF]"
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label
                 htmlFor="new-task-deadline"
-                className="block text-xs font-medium text-gray-700 mb-1"
+                className="block font-mono text-[10.5px] uppercase tracking-[0.04em] text-[#7A7A74] mb-1"
               >
                 Deadline
               </label>
@@ -222,15 +187,15 @@ const ManagementPage = () => {
                 onChange={(e) =>
                   setNewTask((prev) => ({ ...prev, deadline: e.target.value }))
                 }
-                placeholder="e.g., Friday or 2026-12-25"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                placeholder="e.g. Friday"
+                className="w-full h-8 px-2.5 font-mono text-[12px] text-[#18181B] bg-[#FAFAF8] border border-[#CBCBC3] rounded-[4px] focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF]"
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label
                 htmlFor="new-task-status"
-                className="block text-xs font-medium text-gray-700 mb-1"
+                className="block font-mono text-[10.5px] uppercase tracking-[0.04em] text-[#7A7A74] mb-1"
               >
                 Status
               </label>
@@ -240,149 +205,201 @@ const ManagementPage = () => {
                 onChange={(e) =>
                   setNewTask((prev) => ({ ...prev, status: e.target.value }))
                 }
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                className="w-full h-8 px-2 text-[12.5px] text-[#18181B] bg-[#FAFAF8] border border-[#CBCBC3] rounded-[4px] focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF]"
               >
-                {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
+                {STATUS_ORDER.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_CONFIG[status].label}
                   </option>
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
-            >
-              Save Task
-            </button>
+            <div className="sm:col-span-10">
+              <label
+                htmlFor="new-task-description"
+                className="block font-mono text-[10.5px] uppercase tracking-[0.04em] text-[#7A7A74] mb-1"
+              >
+                Description
+              </label>
+              <input
+                id="new-task-description"
+                type="text"
+                value={newTask.description}
+                onChange={(e) =>
+                  setNewTask((prev) => ({
+                    ...prev,
+                    description: e.target.value,
+                  }))
+                }
+                placeholder="Optional context or acceptance criteria"
+                className="w-full h-8 px-2.5 text-[12.5px] text-[#18181B] bg-[#FAFAF8] border border-[#CBCBC3] rounded-[4px] focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF]"
+              />
+            </div>
+
+            <div className="sm:col-span-2 flex items-end">
+              <button
+                type="submit"
+                className="w-full h-8 bg-[#0F5C4D] hover:bg-[#0B463B] text-[#FFFFFF] text-[12px] font-semibold rounded-[4px] transition-colors duration-100 cursor-pointer"
+              >
+                Add Task
+              </button>
+            </div>
           </div>
         </form>
       )}
 
-      {/* Task List */}
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap items-center gap-1 p-0.5 bg-[#EFEFEA] border border-[#E2E2DC] rounded-[4px]">
+          {FILTER_OPTIONS.map((opt) => {
+            const count =
+              opt.key === 'all'
+                ? tasks.length
+                : opt.key === 'incomplete'
+                  ? missingInfoCount
+                  : tasks.filter((t) => t.status === opt.key).length;
+            const active = filter === opt.key;
+
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setFilter(opt.key)}
+                className={`h-7 px-2.5 rounded-[3px] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors duration-100 cursor-pointer ${
+                  active
+                    ? 'bg-[#FFFFFF] text-[#18181B] border border-[#CBCBC3]'
+                    : 'text-[#52524E] hover:text-[#18181B] border border-transparent'
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  className={`font-mono text-[10.5px] tabular-nums ${
+                    opt.key === 'incomplete' && count > 0
+                      ? 'text-[#8A4B08]'
+                      : 'text-[#7A7A74]'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="font-mono text-[11px] text-[#7A7A74] tabular-nums">
+          SHOWING {filteredTasks.length} OF {tasks.length}
+        </span>
+      </div>
+
+      {/* Flat Ledger Table */}
       {tasks.length === 0 ? (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
-          <p className="text-base font-medium text-gray-700">No tasks yet</p>
-          <p className="text-sm text-gray-500 mt-1">
-            Process meeting notes on the Input page or click &quot;+ Add
-            Task&quot; above to create one manually.
+        <div className="bg-[#FFFFFF] border border-[#E2E2DC] rounded-[6px] py-14 px-6 text-center">
+          <p className="text-[13.5px] font-semibold text-[#18181B]">
+            No tasks tracked yet
+          </p>
+          <p className="text-[12.5px] text-[#7A7A74] mt-1">
+            Extract tasks from meeting notes or add one manually above.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="mt-4 h-8 px-3.5 text-[12px] font-semibold text-[#0F5C4D] bg-[#EAF3F0] border border-[#0F5C4D]/30 hover:bg-[#DCECE7] rounded-[4px] transition-colors duration-100 cursor-pointer"
+          >
+            Go to Input Notes
+          </button>
+        </div>
+      ) : filteredTasks.length === 0 ? (
+        <div className="bg-[#FFFFFF] border border-[#E2E2DC] rounded-[6px] py-10 px-6 text-center">
+          <p className="text-[13px] font-medium text-[#52524E]">
+            No tasks match the current filter.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {tasks.map((task) => {
-            const missingOwner = !task.owner;
-            const missingDeadline = !task.deadline;
-            const hasWarning = missingOwner || missingDeadline;
+        <div className="bg-[#FFFFFF] border border-[#E2E2DC] rounded-[6px] overflow-hidden">
+          {/* Desktop Table Header */}
+          <div className="hidden md:grid md:grid-cols-12 gap-3 px-3.5 h-8 items-center bg-[#FAFAF8] border-b border-[#E2E2DC] font-mono text-[10.5px] font-medium uppercase tracking-[0.05em] text-[#7A7A74]">
+            <div className="col-span-2">Status</div>
+            <div className="col-span-5">Task / Description</div>
+            <div className="col-span-2">Owner</div>
+            <div className="col-span-2">Deadline</div>
+            <div className="col-span-1 text-right">Act</div>
+          </div>
 
-            return (
-              <div
-                key={task.id}
-                className={`bg-white rounded-xl shadow-sm border p-5 transition-colors ${
-                  hasWarning
-                    ? 'border-amber-300 border-l-4 border-l-amber-400'
-                    : 'border-gray-200'
-                }`}
-              >
-                {/* Top row: Warning badges + Status dropdown + Delete */}
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {missingOwner && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                        Missing owner
-                      </span>
-                    )}
-                    {missingDeadline && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                        Missing deadline
-                      </span>
-                    )}
-                    {!hasWarning && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                        Complete info
-                      </span>
-                    )}
-                  </div>
+          <div className="divide-y divide-[#E2E2DC]">
+            {filteredTasks.map((task) => {
+              const missingOwner = !task.owner;
+              const missingDeadline = !task.deadline;
+              const statusCfg =
+                STATUS_CONFIG[task.status] || STATUS_CONFIG[TASK_STATUSES.TODO];
 
-                  <div className="flex items-center gap-2">
-                    <select
-                      aria-label="Task status"
-                      value={task.status}
-                      onChange={(e) =>
-                        handleFieldChange(task.id, 'status', e.target.value)
-                      }
-                      className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-                        STATUS_STYLES[task.status] || STATUS_STYLES.todo
-                      }`}
-                    >
-                      {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+              return (
+                <div
+                  key={task.id}
+                  className={`grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-3 px-3.5 py-2.5 items-start transition-colors duration-100 hover:bg-[#FAFAF8] ${
+                    missingOwner || missingDeadline
+                      ? 'border-l-2 border-l-[#D99B26]'
+                      : 'border-l-2 border-l-transparent'
+                  }`}
+                >
+                  {/* Status */}
+                  <div className="md:col-span-2 flex items-center justify-between md:block pt-0.5">
+                    <div className="relative inline-flex items-center">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full absolute left-2 pointer-events-none ${statusCfg.dotClass}`}
+                      />
+                      <select
+                        aria-label={`Status for ${task.title}`}
+                        value={task.status}
+                        onChange={(e) =>
+                          handleFieldChange(task.id, 'status', e.target.value)
+                        }
+                        className={`h-7 pl-5 pr-2 rounded-[3px] border text-[11.5px] font-semibold cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0F5C4D] ${statusCfg.bgClass} ${statusCfg.textClass} ${statusCfg.borderClass}`}
+                      >
+                        {STATUS_ORDER.map((status) => (
+                          <option key={status} value={status}>
+                            {STATUS_CONFIG[status].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => onDeleteTask(task.id)}
-                      aria-label={`Delete task ${task.title}`}
-                      className="px-2.5 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                      onClick={() => deleteTask(task.id)}
+                      className="md:hidden text-[11.5px] font-medium text-[#7A7A74] hover:text-[#9E2A2B] px-1.5 py-0.5 cursor-pointer"
                     >
                       Delete
                     </button>
                   </div>
-                </div>
 
-                {/* Inline Editable Fields */}
-                <div className="space-y-3">
-                  <div>
-                    <label
-                      htmlFor={`title-${task.id}`}
-                      className="block text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-0.5"
-                    >
-                      Title
-                    </label>
+                  {/* Title + Description */}
+                  <div className="md:col-span-5 space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        aria-label="Task title"
+                        type="text"
+                        value={task.title}
+                        onChange={(e) =>
+                          handleFieldChange(task.id, 'title', e.target.value)
+                        }
+                        placeholder="Task title required"
+                        className={`w-full px-1.5 py-0.5 -mx-1.5 rounded-[3px] text-[13.5px] font-semibold text-[#18181B] bg-transparent border border-transparent hover:border-[#E2E2DC] focus:border-[#0F5C4D] focus:bg-[#FFFFFF] focus:outline-none ${
+                          titleErrors[task.id]
+                            ? 'border-[#E5B8B8] bg-[#FBEAEA]'
+                            : ''
+                        }`}
+                      />
+                      {titleErrors[task.id] && (
+                        <span className="shrink-0 font-mono text-[10px] text-[#9E2A2B]">
+                          REQ
+                        </span>
+                      )}
+                    </div>
+
                     <input
-                      id={`title-${task.id}`}
+                      aria-label="Task description"
                       type="text"
-                      value={task.title}
-                      onChange={(e) =>
-                        handleFieldChange(task.id, 'title', e.target.value)
-                      }
-                      onBlur={() => handleTitleBlur(task)}
-                      className={`w-full rounded-lg border px-3 py-1.5 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-                        titleErrors[task.id]
-                          ? 'border-red-400 bg-red-50/40'
-                          : 'border-gray-200 hover:border-gray-300 focus:border-blue-500'
-                      }`}
-                    />
-                    {titleErrors[task.id] && (
-                      <p className="text-xs text-red-600 mt-1">
-                        {titleErrors[task.id]}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor={`desc-${task.id}`}
-                      className="block text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-0.5"
-                    >
-                      Description
-                    </label>
-                    <textarea
-                      id={`desc-${task.id}`}
-                      rows={2}
                       value={task.description}
                       onChange={(e) =>
                         handleFieldChange(
@@ -391,69 +408,83 @@ const ManagementPage = () => {
                           e.target.value
                         )
                       }
-                      placeholder="Add details or notes..."
-                      className="w-full rounded-lg border border-gray-200 hover:border-gray-300 focus:border-blue-500 px-3 py-1.5 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 resize-y"
+                      placeholder="Add description…"
+                      className="w-full px-1.5 py-0.5 -mx-1.5 rounded-[3px] text-[12px] text-[#52524E] placeholder-[#9A9A93] bg-transparent border border-transparent hover:border-[#E2E2DC] focus:border-[#0F5C4D] focus:bg-[#FFFFFF] focus:outline-none"
+                    />
+
+                    {(missingOwner || missingDeadline) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {missingOwner && (
+                          <span className="font-mono text-[10px] font-medium px-1.5 py-0 rounded-[2px] bg-[#FDF4E7] text-[#8A4B08] border border-[#E8C99B] leading-[16px]">
+                            MISSING OWNER
+                          </span>
+                        )}
+                        {missingDeadline && (
+                          <span className="font-mono text-[10px] font-medium px-1.5 py-0 rounded-[2px] bg-[#FDF4E7] text-[#8A4B08] border border-[#E8C99B] leading-[16px]">
+                            MISSING DEADLINE
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Owner */}
+                  <div className="md:col-span-2">
+                    <span className="md:hidden font-mono text-[10px] text-[#7A7A74] mr-2">
+                      OWNER
+                    </span>
+                    <input
+                      aria-label="Task owner"
+                      type="text"
+                      value={task.owner ?? ''}
+                      onChange={(e) =>
+                        handleFieldChange(task.id, 'owner', e.target.value)
+                      }
+                      placeholder="Unassigned"
+                      className={`w-full h-7 px-2 rounded-[3px] text-[12.5px] border focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF] ${
+                        missingOwner
+                          ? 'bg-[#FDF4E7] border-[#E8C99B] text-[#18181B] placeholder-[#8A4B08]/75'
+                          : 'bg-transparent border-transparent hover:border-[#E2E2DC] text-[#18181B]'
+                      }`}
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor={`owner-${task.id}`}
-                        className="block text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-0.5"
-                      >
-                        Owner
-                      </label>
-                      <input
-                        id={`owner-${task.id}`}
-                        type="text"
-                        value={task.owner ?? ''}
-                        onChange={(e) =>
-                          handleFieldChange(task.id, 'owner', e.target.value)
-                        }
-                        placeholder="Unassigned — enter owner"
-                        className={`w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-                          missingOwner
-                            ? 'border-amber-300 bg-amber-50/40 text-gray-900 placeholder-amber-600/70 focus:border-amber-500'
-                            : 'border-gray-200 hover:border-gray-300 text-gray-900 focus:border-blue-500'
-                        }`}
-                      />
-                    </div>
+                  {/* Deadline */}
+                  <div className="md:col-span-2">
+                    <span className="md:hidden font-mono text-[10px] text-[#7A7A74] mr-2">
+                      DUE
+                    </span>
+                    <input
+                      aria-label="Task deadline"
+                      type="text"
+                      value={task.deadline ?? ''}
+                      onChange={(e) =>
+                        handleFieldChange(task.id, 'deadline', e.target.value)
+                      }
+                      placeholder="No date"
+                      className={`w-full h-7 px-2 rounded-[3px] font-mono text-[11.5px] tabular-nums border focus:outline-none focus:border-[#0F5C4D] focus:bg-[#FFFFFF] ${
+                        missingDeadline
+                          ? 'bg-[#FDF4E7] border-[#E8C99B] text-[#18181B] placeholder-[#8A4B08]/75'
+                          : 'bg-transparent border-transparent hover:border-[#E2E2DC] text-[#52524E]'
+                      }`}
+                    />
+                  </div>
 
-                    <div>
-                      <label
-                        htmlFor={`deadline-${task.id}`}
-                        className="block text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-0.5"
-                      >
-                        Deadline
-                      </label>
-                      <input
-                        id={`deadline-${task.id}`}
-                        type="text"
-                        value={task.deadline ?? ''}
-                        onChange={(e) =>
-                          handleFieldChange(task.id, 'deadline', e.target.value)
-                        }
-                        placeholder="No deadline — enter due date"
-                        className={`w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-                          missingDeadline
-                            ? 'border-amber-300 bg-amber-50/40 text-gray-900 placeholder-amber-600/70 focus:border-amber-500'
-                            : 'border-gray-200 hover:border-gray-300 text-gray-900 focus:border-blue-500'
-                        }`}
-                      />
-                    </div>
+                  {/* Delete */}
+                  <div className="hidden md:flex md:col-span-1 justify-end pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(task.id)}
+                      aria-label={`Delete task ${task.title}`}
+                      className="h-7 px-2 rounded-[3px] text-[11.5px] font-medium text-[#7A7A74] hover:text-[#9E2A2B] hover:bg-[#FBEAEA] transition-colors duration-100 cursor-pointer"
+                    >
+                      Del
+                    </button>
                   </div>
                 </div>
-
-                {task.sourceText && (
-                  <p className="mt-3 pt-2.5 border-t border-gray-100 text-xs text-gray-400">
-                    <span className="font-medium text-gray-500">Source:</span>{' '}
-                    {task.sourceText}
-                  </p>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
