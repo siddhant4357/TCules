@@ -15,12 +15,14 @@ Attendees: Sarah, Marcus, Elena, Priya
 - Research SSO providers for enterprise tier`;
 
 const InputNotesPage = () => {
-  const { addTasks } = useTasks();
+  const { addTasks, extractTasksWithAI } = useTasks();
   const navigate = useNavigate();
   const [notesText, setNotesText] = useState('');
   const [extractedTasks, setExtractedTasks] = useState([]);
   const [hasProcessed, setHasProcessed] = useState(false);
   const [showRawJson, setShowRawJson] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [parserLabel, setParserLabel] = useState('AUTO (GROQ AI / FALLBACK)');
 
   const lineCount = notesText.trim()
     ? notesText.trim().split(/\r?\n/).filter(Boolean).length
@@ -30,9 +32,24 @@ const InputNotesPage = () => {
     (t) => !t.owner || !t.deadline
   ).length;
 
-  const handleProcessNotes = (e) => {
+  const handleProcessNotes = async (e) => {
     e.preventDefault();
-    const tasks = extractTasks(notesText);
+    if (!notesText.trim() || isProcessing) return;
+
+    setIsProcessing(true);
+    let tasks = [];
+
+    try {
+      const result = await extractTasksWithAI(notesText);
+      tasks = Array.isArray(result?.tasks) ? result.tasks : [];
+      setParserLabel(`GROQ AI (${result?.model || 'llama-3.3-70b-versatile'})`);
+    } catch {
+      tasks = extractTasks(notesText);
+      setParserLabel('DETERMINISTIC (FALLBACK)');
+    } finally {
+      setIsProcessing(false);
+    }
+
     setExtractedTasks(tasks);
     setHasProcessed(true);
     if (tasks.length > 0) {
@@ -65,7 +82,7 @@ const InputNotesPage = () => {
           </p>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px] text-[#7A7A74] tabular-nums">
-          <span>PARSER: DETERMINISTIC</span>
+          <span>PARSER: {parserLabel}</span>
         </div>
       </div>
 
@@ -117,10 +134,10 @@ const InputNotesPage = () => {
             </span>
             <button
               type="submit"
-              disabled={!notesText.trim()}
+              disabled={!notesText.trim() || isProcessing}
               className="h-7 px-3.5 bg-[#0F5C4D] hover:bg-[#0B463B] disabled:bg-[#E2E2DC] disabled:text-[#9A9A93] text-[#FFFFFF] text-[12px] font-semibold rounded-[4px] transition-colors duration-100 cursor-pointer disabled:cursor-not-allowed"
             >
-              Process Notes
+              {isProcessing ? 'Processing...' : 'Process Notes'}
             </button>
           </div>
         </form>

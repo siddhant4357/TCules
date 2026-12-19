@@ -27,6 +27,76 @@ router.get('/', async (_req, res) => {
   }
 });
 
+// POST /api/tasks/extract - Extract action items from raw meeting notes using Groq AI
+router.post('/extract', async (req, res) => {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({
+      error: 'GROQ_API_KEY is not configured on the server',
+    });
+  }
+
+  const notesText = typeof req.body?.notesText === 'string' ? req.body.notesText.trim() : '';
+  if (!notesText) {
+    return res.status(400).json({ error: 'notesText is required' });
+  }
+
+  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You extract actionable tasks from meeting notes. Respond ONLY with a JSON object of shape {"tasks":[{"title":string,"description":string,"owner":string|null,"deadline":string|null,"sourceText":string}]}. Rules: Extract every concrete action item or follow-up. Set owner to null if not explicitly assigned (never guess). Set deadline to null if not explicitly mentioned (never invent dates). Keep title concise and action-oriented. Put the matching original snippet in sourceText. Skip headers, attendee lists, and pure discussion points.',
+          },
+          {
+            role: 'user',
+            content: notesText,
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      return res.status(502).json({
+        error: `Groq API request failed (${response.status})`,
+        details: errorText,
+      });
+    }
+
+    const data = await response.json();
+    const rawContent = data?.choices?.[0]?.message?.content;
+    if (!rawContent) {
+      return res.status(502).json({ error: 'Empty response from Groq API' });
+    }
+
+    const parsed = JSON.parse(rawContent);
+    const rawTasks = Array.isArray(parsed) ? parsed : Array.isArray(parsed.tasks) ? parsed.tasks : [];
+    const tasks = rawTasks
+      .map((item) => normalizeTaskInput({ ...item, status: 'todo' }))
+      .filter((task) => task.title.length > 0);
+
+    return res.json({ tasks, model });
+  } catch (error) {
+    return res.status(500).json({
+      error: 'Failed to extract tasks with Groq AI',
+      details: error.message,
+    });
+  }
+});
+
 // POST /api/tasks - Create one or multiple tasks
 router.post('/', async (req, res) => {
   try {

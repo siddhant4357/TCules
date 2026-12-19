@@ -128,6 +128,13 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
+  const extractTasksWithAI = async (notesText) => {
+    return requestJson(`${TASKS_ENDPOINT}/extract`, {
+      method: 'POST',
+      body: JSON.stringify({ notesText }),
+    });
+  };
+
   return (
     <TaskContext.Provider
       value={{
@@ -135,6 +142,7 @@ export const TaskProvider = ({ children }) => {
         loading,
         error,
         refreshTasks: fetchTasks,
+        extractTasksWithAI,
         addTasks,
         addTask,
         updateTask,
